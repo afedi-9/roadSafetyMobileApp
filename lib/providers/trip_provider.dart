@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import '../models/trip_model.dart';
+import '../models/trip.dart';
+import 'package:myfirst_app/services/supabase_services.dart';
 
 enum TripStatus { notStarted, inProgress, completed }
 
@@ -18,50 +19,41 @@ class TripProvider extends ChangeNotifier {
   TripStatus _tripStatus = TripStatus.notStarted;
   Duration _tripDuration = Duration.zero;
   double _currentSpeed = 0.0;
+  bool _isPaused = false;
   Timer? _tripTimer;
 
   TripStatus get tripStatus => _tripStatus;
   Duration get tripDuration => _tripDuration;
   double get currentSpeed => _currentSpeed;
+  bool get isOnTrip => _tripStatus == TripStatus.inProgress;
+  bool get isPaused => _isPaused;
 
-  // Load trip history (in a real app, this would fetch from an API)
+  // Load trip history from Supabase
   Future<void> loadTripHistory() async {
     _setLoading(true);
     _setError(null);
 
     try {
-      // Simulate network delay
-      await Future.delayed(const Duration(milliseconds: 800));
+      final tripsData = await tripService.getUserTrips();
       
-      // Mock data - in a real app, this would come from an API
-      _tripHistory = [
-        Trip(
-          id: '1',
-          destination: 'Work',
-          startTime: DateTime.now().subtract(const Duration(days: 2, hours: 4)),
-          endTime: DateTime.now().subtract(const Duration(days: 2)),
-          duration: const Duration(hours: 4),
-          distance: 25.5,
-          averageSpeed: 63.8,
-          fatigueLevel: 4.2,
-          notes: 'Morning commute with moderate traffic',
-        ),
-        Trip(
-          id: '2',
-          destination: 'Home',
-          startTime: DateTime.now().subtract(const Duration(days: 1, hours: 8)),
-          endTime: DateTime.now().subtract(const Duration(days: 1, hours: 7)),
-          duration: const Duration(hours: 1),
-          distance: 12.3,
-          averageSpeed: 45.2,
-          fatigueLevel: 2.1,
-          notes: 'Evening drive with light traffic',
-        ),
-      ];
+      _tripHistory = tripsData.map((data) => Trip(
+        id: data['id'],
+        startTime: DateTime.parse(data['start_time']),
+        endTime: data['end_time'] != null ? DateTime.parse(data['end_time']) : null,
+        waypoints: [], // Will be populated from route data if available
+        totalDistance: (data['distance_km'] ?? 0).toDouble(),
+        duration: data['duration_seconds'] ?? 0,
+        avgSpeed: (data['average_speed'] ?? 0).toDouble(),
+        maxSpeed: (data['max_speed'] ?? 0).toDouble(),
+        hazardsEncountered: data['hazards_encountered'] ?? 0,
+        safetyScore: data['safety_score'] ?? 100,
+        route: data['route_polyline'],
+      )).toList();
       
       _setLoading(false);
     } catch (e) {
-      _setError('Failed to load trip history');
+      _setError('Failed to load trip history: $e');
+      debugPrint('❌ Error loading trips: $e');
       _setLoading(false);
       rethrow;
     }
@@ -73,27 +65,32 @@ class TripProvider extends ChangeNotifier {
     _setError(null);
 
     try {
-      // In a real app, this would save to an API
-      await Future.delayed(const Duration(milliseconds: 500));
-      _tripHistory = [trip, ..._tripHistory];
+      final tripId = await tripService.saveTrip(trip);
+      
+      if (tripId != null) {
+        await loadTripHistory(); // Reload to get fresh data
+        _setError(null);
+      }
       _setLoading(false);
     } catch (e) {
-      _setError('Failed to save trip');
+      _setError('Failed to save trip: $e');
+      debugPrint('\u274c Error saving trip: $e');
       _setLoading(false);
       rethrow;
     }
   }
 
-  // Clear all trip history
+  // Clear all trip history (optional - might want to keep trip history)
   Future<void> clearTripHistory() async {
     _setLoading(true);
     _setError(null);
 
     try {
-      // In a real app, this would make an API call
-      await Future.delayed(const Duration(milliseconds: 500));
+      // Note: This doesn't delete from database, just clears local cache
+      // If you want to delete from database, add tripService.deleteAllTrips()
       _tripHistory = [];
       _setLoading(false);
+      debugPrint('✅ Trip history cleared from cache');
     } catch (e) {
       _setError('Failed to clear trip history');
       _setLoading(false);
@@ -116,11 +113,28 @@ class TripProvider extends ChangeNotifier {
 
   // --- Live Trip Methods ---
 
-  void startTrip() {
+  Future<void> startTrip() async {
     if (_tripStatus == TripStatus.inProgress) return; // Prevent starting a trip that's already running
 
     _tripStatus = TripStatus.inProgress;
     _tripDuration = Duration.zero;
+    _isPaused = false;
+    _startTripTimer();
+    notifyListeners();
+  }
+
+  void pauseTrip() {
+    if (_tripStatus != TripStatus.inProgress || _isPaused) return;
+
+    _isPaused = true;
+    _tripTimer?.cancel();
+    notifyListeners();
+  }
+
+  void resumeTrip() {
+    if (_tripStatus != TripStatus.inProgress || !_isPaused) return;
+
+    _isPaused = false;
     _startTripTimer();
     notifyListeners();
   }
@@ -129,6 +143,7 @@ class TripProvider extends ChangeNotifier {
     if (_tripStatus != TripStatus.inProgress) return;
 
     _tripStatus = TripStatus.completed;
+    _isPaused = false;
     _tripTimer?.cancel();
     // Here you would also save the trip to the history
     notifyListeners();

@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:myfirst_app/models/emergency_contact.dart';
+import 'package:myfirst_app/services/supabase_services.dart';
+import 'dart:async';
 
 class EmergencyProvider with ChangeNotifier {
   // Singleton instance
@@ -12,6 +14,8 @@ class EmergencyProvider with ChangeNotifier {
   final List<Map<String, dynamic>> _emergencyHistory = [];
   bool _isLoading = false;
   String? _error;
+  StreamSubscription? _contactsSubscription;
+  StreamSubscription? _alertsSubscription;
 
   // Getters
   List<EmergencyContact> get emergencyContacts => List.unmodifiable(_emergencyContacts);
@@ -19,35 +23,49 @@ class EmergencyProvider with ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get error => _error;
 
-  // Initialize with mock data
-  void initializeMockData() {
-    _emergencyContacts = [
-      EmergencyContact(
-        id: '1',
-        name: 'John Doe',
-        phoneNumber: '+233501234567',
-        email: 'john.doe@example.com',
-        relationship: 'Spouse',
-        isPrimary: true,
-        createdAt: DateTime.now().subtract(const Duration(days: 30)),
-      ),
-      EmergencyContact(
-        id: '2',
-        name: 'Police Ghana',
-        phoneNumber: '+233302773906',
-        relationship: 'Police',
-        isPrimary: false,
-        createdAt: DateTime.now().subtract(const Duration(days: 15)),
-      ),
-      EmergencyContact(
-        id: '3',
-        name: 'Ambulance Service',
-        phoneNumber: '+233302737521',
-        relationship: 'Medical',
-        isPrimary: false,
-        createdAt: DateTime.now().subtract(const Duration(days: 10)),
-      ),
-    ];
+  // Load contacts from Supabase
+  Future<void> loadContacts() async {
+    _isLoading = true;
+    _error = null;
+    notifyListeners();
+
+    try {
+      final contacts = await emergencyService.getEmergencyContacts();
+      _emergencyContacts = contacts.map((data) => EmergencyContact(
+        id: data['id'],
+        name: data['name'],
+        phoneNumber: data['phone_number'],
+        email: data['email'],
+        relationship: data['relationship'],
+        isPrimary: data['is_primary'] ?? false,
+        createdAt: DateTime.parse(data['created_at']),
+      )).toList();
+    } catch (e) {
+      _error = e.toString();
+      debugPrint('❌ Error loading contacts: $e');
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // Initialize real-time subscriptions
+  void initializeRealtime() {
+    // Listen to contact changes
+    _contactsSubscription = emergencyService.getEmergencyContacts()
+        .asStream()
+        .listen((contacts) {
+      _emergencyContacts = contacts.map((data) => EmergencyContact(
+        id: data['id'],
+        name: data['name'],
+        phoneNumber: data['phone_number'],
+        email: data['email'],
+        relationship: data['relationship'],
+        isPrimary: data['is_primary'] ?? false,
+        createdAt: DateTime.parse(data['created_at']),
+      )).toList();
+      notifyListeners();
+    });
     notifyListeners();
   }
 
@@ -55,13 +73,21 @@ class EmergencyProvider with ChangeNotifier {
   Future<void> addEmergencyContact(EmergencyContact contact) async {
     try {
       _setLoading(true);
-      // In a real app, this would make an API call to save the contact
-      await Future.delayed(const Duration(milliseconds: 300)); // Simulate network delay
-      _emergencyContacts.add(contact);
-      _setError(null);
-      notifyListeners();
+      
+      final id = await emergencyService.addEmergencyContact(
+        name: contact.name,
+        phoneNumber: contact.phoneNumber,
+        relationship: contact.relationship,
+        isPrimary: contact.isPrimary,
+      );
+      
+      if (id != null) {
+        await loadContacts(); // Reload to get fresh data
+        _setError(null);
+      }
     } catch (e) {
       _setError('Failed to add contact: $e');
+      debugPrint('\u274c Error adding contact: $e');
       rethrow;
     } finally {
       _setLoading(false);
@@ -72,16 +98,20 @@ class EmergencyProvider with ChangeNotifier {
   Future<void> updateEmergencyContact(EmergencyContact contact) async {
     try {
       _setLoading(true);
-      // In a real app, this would make an API call to update the contact
-      await Future.delayed(const Duration(milliseconds: 300)); // Simulate network delay
-      final index = _emergencyContacts.indexWhere((c) => c.id == contact.id);
-      if (index != -1) {
-        _emergencyContacts[index] = contact;
-        _setError(null);
-        notifyListeners();
-      }
+      
+      await emergencyService.updateEmergencyContact(
+        contactId: contact.id,
+        name: contact.name,
+        phoneNumber: contact.phoneNumber,
+        relationship: contact.relationship,
+        isPrimary: contact.isPrimary,
+      );
+      
+      await loadContacts(); // Reload to get fresh data
+      _setError(null);
     } catch (e) {
       _setError('Failed to update contact: $e');
+      debugPrint('\u274c Error updating contact: $e');
       rethrow;
     } finally {
       _setLoading(false);
@@ -92,13 +122,13 @@ class EmergencyProvider with ChangeNotifier {
   Future<void> removeEmergencyContact(String contactId) async {
     try {
       _setLoading(true);
-      // In a real app, this would make an API call to remove the contact
-      await Future.delayed(const Duration(milliseconds: 300)); // Simulate network delay
-      _emergencyContacts.removeWhere((contact) => contact.id == contactId);
+      
+      await emergencyService.deleteEmergencyContact(contactId);
+      await loadContacts(); // Reload to get fresh data
       _setError(null);
-      notifyListeners();
     } catch (e) {
       _setError('Failed to remove contact: $e');
+      debugPrint('\u274c Error removing contact: $e');
       rethrow;
     } finally {
       _setLoading(false);

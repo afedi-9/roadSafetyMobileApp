@@ -37,10 +37,11 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
     _animationController.forward();
 
-    // Navigate to welcome screen after animation completes
-    Future.delayed(const Duration(seconds: 2), () {
+    // Navigate to onboarding on first launch, welcome screen otherwise
+    Future.delayed(const Duration(seconds: 2), () async {
       if (mounted) {
-        Navigator.pushReplacementNamed(context, '/welcome');
+        // For now, always show onboarding (you can add shared preferences check later)
+        Navigator.pushReplacementNamed(context, '/onboarding');
       }
     });
   }

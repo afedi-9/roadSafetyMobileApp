@@ -41,8 +41,9 @@ dependencies:
   redux: ^5.0.0
   redux_thunk: ^0.4.0
   
-  # Supabase - temporarily commented out to fix build issues
-  # supabase_flutter: ^1.10.0  # Stable version 1.x
+  # Supabase Backend
+  supabase_flutter: ^2.0.0
+  flutter_dotenv: ^5.1.0
   
   # Maps & Location (minimal setup)
   google_maps_flutter: ^2.2.5  # Stable version
@@ -135,6 +136,7 @@ flutter:
   assets:
     - assets/images/
     - assets/icons/
+    - .env
     
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

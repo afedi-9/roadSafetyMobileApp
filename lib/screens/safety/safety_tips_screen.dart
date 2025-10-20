@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:myfirst_app/config/supabase_config.dart';
 
 class SafetyTip {
   final String id;
@@ -47,49 +48,86 @@ class _SafetyTipsScreenState extends State<SafetyTipsScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   bool _showFavoritesOnly = false;
+  bool _isLoading = true;
+  String? _error;
   
-  final List<SafetyTip> _safetyTips = [
-    SafetyTip(
-      id: '1',
-      title: 'Defensive Driving',
-      description: 'Always maintain a safe following distance and be aware of your surroundings. Anticipate potential hazards and be prepared to react.',
-      icon: Icons.directions_car,
-      color: Colors.blue,
-      tags: ['driving', 'safety', 'defensive'],
-    ),
-    SafetyTip(
-      id: '2',
-      title: 'Speed Management',
-      description: 'Always obey speed limits and adjust your speed according to road conditions. Remember: speed limits are set for ideal conditions.',
-      icon: Icons.speed,
-      color: Colors.orange,
-      tags: ['speed', 'safety', 'control'],
-    ),
-    SafetyTip(
-      id: '3',
-      title: 'Fatigue Prevention',
-      description: 'Take regular breaks every 2 hours or 200km. If you feel drowsy, pull over at a safe location and rest.',
-      icon: Icons.nightlight_round,
-      color: Colors.purple,
-      tags: ['health', 'safety', 'rest'],
-    ),
-    SafetyTip(
-      id: '4',
-      title: 'Vehicle Maintenance',
-      description: 'Regularly check your vehicle\'s tires, brakes, lights, and fluid levels to ensure they are in good working condition.',
-      icon: Icons.build,
-      color: Colors.green,
-      tags: ['maintenance', 'vehicle', 'safety'],
-    ),
-    SafetyTip(
-      id: '5',
-      title: 'Weather Awareness',
-      description: 'Adjust your driving for rain, fog, or other adverse weather conditions. Increase following distance and reduce speed.',
-      icon: Icons.cloud_queue,
-      color: Colors.teal,
-      tags: ['weather', 'safety', 'conditions'],
-    ),
-  ];
+  List<SafetyTip> _safetyTips = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSafetyTips();
+  }
+
+  Future<void> _loadSafetyTips() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final response = await supabase
+          .from('safety_tips')
+          .select()
+          .order('priority', ascending: true);
+
+      final tips = (response as List).map((data) {
+        return SafetyTip(
+          id: data['id'].toString(),
+          title: data['title'],
+          description: data['content'] ?? '',
+          icon: _getIconFromCategory(data['category']),
+          color: _getColorFromCategory(data['category']),
+          tags: [data['category']], // Use category as tag since no tags column
+        );
+      }).toList();
+
+      setState(() {
+        _safetyTips = tips;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _error = 'Failed to load safety tips: $e';
+        _isLoading = false;
+      });
+      debugPrint('❌ Error loading safety tips: $e');
+    }
+  }
+
+  IconData _getIconFromCategory(String? category) {
+    switch (category?.toLowerCase()) {
+      case 'driving':
+        return Icons.directions_car;
+      case 'vehicle':
+        return Icons.build;
+      case 'weather':
+        return Icons.cloud_queue;
+      case 'emergency':
+        return Icons.warning;
+      case 'general':
+        return Icons.info;
+      default:
+        return Icons.lightbulb;
+    }
+  }
+
+  Color _getColorFromCategory(String? category) {
+    switch (category?.toLowerCase()) {
+      case 'driving':
+        return Colors.blue;
+      case 'vehicle':
+        return Colors.green;
+      case 'weather':
+        return Colors.teal;
+      case 'emergency':
+        return Colors.red;
+      case 'general':
+        return Colors.orange;
+      default:
+        return Colors.grey;
+    }
+  }
 
   List<SafetyTip> get _filteredTips {
     return _safetyTips.where((tip) {
@@ -198,9 +236,10 @@ class _SafetyTipsScreenState extends State<SafetyTipsScreen> {
               children: [
                 _buildFilterChip('All', ''),
                 _buildFilterChip('Driving', 'driving'),
-                _buildFilterChip('Speed', 'speed'),
-                _buildFilterChip('Maintenance', 'maintenance'),
+                _buildFilterChip('Vehicle', 'vehicle'),
                 _buildFilterChip('Weather', 'weather'),
+                _buildFilterChip('Emergency', 'emergency'),
+                _buildFilterChip('General', 'general'),
               ],
             ),
           ),
@@ -218,7 +257,25 @@ class _SafetyTipsScreenState extends State<SafetyTipsScreen> {
           
           // Tips List
           Expanded(
-            child: filteredTips.isEmpty
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : _error != null
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.error_outline, size: 64, color: Colors.red),
+                        const SizedBox(height: 16),
+                        Text(_error!, textAlign: TextAlign.center),
+                        const SizedBox(height: 16),
+                        ElevatedButton(
+                          onPressed: _loadSafetyTips,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  )
+                : filteredTips.isEmpty
                 ? Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,

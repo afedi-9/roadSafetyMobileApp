@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import '../../models/trip_model.dart';
+import '../../models/trip.dart';
 import '../../providers/trip_provider.dart';
 
 class TripHistoryScreen extends StatefulWidget {
@@ -86,11 +86,11 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
           child: ListTile(
             leading: const Icon(Icons.directions_car, color: Colors.blue),
             title: Text(
-              'Trip to ${trip.destination ?? 'Unknown'}',
+              'Trip - ${trip.route ?? 'Route ${trip.id.substring(0, 8)}'}',
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
             subtitle: Text(
-              '${_formatDate(trip.startTime)} • ${_formatDuration(trip.duration)}',
+              '${_formatDate(trip.startTime)} • ${_formatDuration(Duration(seconds: trip.duration))}',
               style: const TextStyle(fontSize: 12),
             ),
             trailing: const Icon(Icons.chevron_right),
@@ -153,22 +153,19 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                   ],
                 ),
                 const SizedBox(height: 20),
-                _buildDetailRow('Destination', trip.destination ?? 'Unknown'),
+                _buildDetailRow('Route', trip.route ?? 'Trip ${trip.id.substring(0, 8)}'),
                 _buildDetailRow('Start Time', _formatDate(trip.startTime)),
                 _buildDetailRow('End Time', _formatDate(trip.endTime)),
-                _buildDetailRow('Duration', _formatDuration(trip.duration)),
-                if (trip.distance != null)
-                  _buildDetailRow('Distance', '${trip.distance!.toStringAsFixed(1)} km'),
-                if (trip.averageSpeed != null)
-                  _buildDetailRow('Avg. Speed', '${trip.averageSpeed!.toStringAsFixed(1)} km/h'),
-                if (trip.fatigueLevel != null)
-                  _buildDetailRow(
-                    'Fatigue Level',
-                    '${trip.fatigueLevel!.toStringAsFixed(1)}/10',
-                    valueColor: _getFatigueColor(trip.fatigueLevel!),
-                  ),
-                if (trip.notes?.isNotEmpty ?? false)
-                  _buildDetailRow('Notes', trip.notes!),
+                _buildDetailRow('Duration', _formatDuration(Duration(seconds: trip.duration))),
+                _buildDetailRow('Distance', '${trip.totalDistance.toStringAsFixed(1)} km'),
+                _buildDetailRow('Avg. Speed', '${trip.avgSpeed.toStringAsFixed(1)} km/h'),
+                _buildDetailRow('Max. Speed', '${trip.maxSpeed.toStringAsFixed(1)} km/h'),
+                _buildDetailRow('Hazards', '${trip.hazardsEncountered}'),
+                _buildDetailRow(
+                  'Safety Score',
+                  '${trip.safetyScore}/100',
+                  valueColor: _getSafetyScoreColor(trip.safetyScore),
+                ),
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
@@ -213,9 +210,9 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     );
   }
 
-  Color _getFatigueColor(double level) {
-    if (level < 3) return Colors.green;
-    if (level < 7) return Colors.orange;
+  Color _getSafetyScoreColor(int score) {
+    if (score >= 80) return Colors.green;
+    if (score >= 50) return Colors.orange;
     return Colors.red;
   }
 }

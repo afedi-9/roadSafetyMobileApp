@@ -72,7 +72,7 @@ class AuthService {
 
   // Sign Out
   Future<void> signOut() async {
-    await Future.delayed(const Duration(milliseconds: 500)); // Simulate network delay
+    await Future.delayed(const Duration(milliseconds: 200)); // Quick network simulation
     _currentUser = null;
   }
 

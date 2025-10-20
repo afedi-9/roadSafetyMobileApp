@@ -17,6 +17,22 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscurePassword = true;
 
   @override
+  void initState() {
+    super.initState();
+    // Clear any previous login data when screen loads
+    _clearForm();
+  }
+
+  void _clearForm() {
+    _emailController.clear();
+    _passwordController.clear();
+    setState(() {
+      _isAdmin = false;
+      _isLoading = false;
+    });
+  }
+
+  @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
